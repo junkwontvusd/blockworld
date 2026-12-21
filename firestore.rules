@@ -1,0 +1,231 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidWorldId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidSettings(s) {
+      return s is map
+        && s.keys().hasAll([
+          'playerName',
+          'mouseSensitivity',
+          'renderDistance',
+          'volume',
+          'musicEnabled',
+          'musicVolume',
+          'musicMuted',
+          'fov',
+          'shadows',
+          'showCoords',
+          'placeDistance'
+        ])
+        && s.keys().hasOnly([
+          'playerName',
+          'mouseSensitivity',
+          'renderDistance',
+          'volume',
+          'musicEnabled',
+          'musicVolume',
+          'musicMuted',
+          'fov',
+          'shadows',
+          'showCoords',
+          'placeDistance'
+        ])
+        && s.playerName is string && s.playerName.size() >= 1 && s.playerName.size() <= 16
+        && s.mouseSensitivity is number && s.mouseSensitivity >= 0.3 && s.mouseSensitivity <= 2.5
+        && s.renderDistance is int && s.renderDistance >= 2 && s.renderDistance <= 5
+        && s.volume is number && s.volume >= 0 && s.volume <= 1
+        && s.musicEnabled is bool
+        && s.musicVolume is number && s.musicVolume >= 0 && s.musicVolume <= 1
+        && s.musicMuted is bool
+        && s.fov is int && s.fov >= 60 && s.fov <= 100
+        && s.shadows is bool
+        && s.showCoords is bool
+        && s.placeDistance is int && s.placeDistance in [0, 5, 10, 15, 20];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'playerName', 'settings', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'playerName', 'settings', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 16
+        && isValidSettings(data.settings)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArmor(armor) {
+      return armor is map
+        && armor.keys().hasAll(['helmet', 'chestplate', 'leggings', 'boots'])
+        && armor.keys().hasOnly(['helmet', 'chestplate', 'leggings', 'boots'])
+        && (armor.helmet == null || (armor.helmet is int && armor.helmet >= 1 && armor.helmet <= 1000))
+        && (armor.chestplate == null || (armor.chestplate is int && armor.chestplate >= 1 && armor.chestplate <= 1000))
+        && (armor.leggings == null || (armor.leggings is int && armor.leggings >= 1 && armor.leggings <= 1000))
+        && (armor.boots == null || (armor.boots is int && armor.boots >= 1 && armor.boots <= 1000));
+    }
+
+    function isValidInventorySlot(slot) {
+      return slot == null || (
+        slot is map
+        && slot.keys().hasAll(['itemId', 'count'])
+        && slot.keys().hasOnly(['itemId', 'count'])
+        && slot.itemId is int && slot.itemId >= 1 && slot.itemId <= 1000
+        && slot.count is int && slot.count >= 1 && slot.count <= 64
+      );
+    }
+
+    function isValidPlayerState(p) {
+      return p is map
+        && p.keys().hasAll([
+          'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'hunger', 'flying',
+          'spawnX', 'spawnY', 'spawnZ', 'selectedSlot', 'inventory', 'armor'
+        ])
+        && p.keys().hasOnly([
+          'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'hunger', 'flying',
+          'spawnX', 'spawnY', 'spawnZ', 'selectedSlot', 'inventory', 'armor'
+        ])
+        && p.x is number && p.y is number && p.z is number
+        && p.yaw is number && p.pitch is number
+        && p.hp is number && p.hp >= 0 && p.hp <= 20
+        && p.hunger is number && p.hunger >= 0 && p.hunger <= 20
+        && p.flying is bool
+        && p.spawnX is number && p.spawnY is number && p.spawnZ is number
+        && p.selectedSlot is int && p.selectedSlot >= 0 && p.selectedSlot <= 8
+        && p.inventory is list && p.inventory.size() <= 36
+        && (p.inventory.size() == 0 || isValidInventorySlot(p.inventory[0]))
+        && isValidArmor(p.armor);
+    }
+
+    function isValidDeltaEntry(entry) {
+      return entry is map
+        && entry.keys().hasAll(['k', 'b'])
+        && entry.keys().hasOnly(['k', 'b'])
+        && entry.k is string && entry.k.size() >= 5 && entry.k.size() <= 32
+        && entry.b is int && entry.b >= 0 && entry.b <= 255;
+    }
+
+    function isValidCloudWorld(data, userId, worldId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'seed', 'mode', 'terrain', 'difficulty',
+          'multiplayer', 'timeOfDay', 'dayCount', 'player', 'blockDeltas',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'seed', 'mode', 'terrain', 'difficulty',
+          'multiplayer', 'timeOfDay', 'dayCount', 'player', 'blockDeltas',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidWorldId(data.id)
+        && data.id == worldId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 32
+        && data.seed is string && data.seed.size() >= 1 && data.seed.size() <= 32
+        && data.mode in ['creative', 'survival']
+        && data.terrain in ['normal', 'flat', 'desert', 'arctic', 'antarctic', 'mountain', 'mixed']
+        && data.difficulty in ['peaceful', 'easy', 'normal', 'hard']
+        && data.multiplayer is bool
+        && data.timeOfDay is number && data.timeOfDay >= 0 && data.timeOfDay <= 1
+        && data.dayCount is int && data.dayCount >= 1 && data.dayCount <= 1000000
+        && isValidPlayerState(data.player)
+        && data.blockDeltas is list && data.blockDeltas.size() <= 10000
+        && (data.blockDeltas.size() == 0 || isValidDeltaEntry(data.blockDeltas[0]))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasValidParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['playerName', 'settings', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /worlds/{worldId} {
+        allow get: if isValidId(userId) && isValidWorldId(worldId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidWorldId(worldId)
+          && isValidCloudWorld(incoming(), userId, worldId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasValidParentUser(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidWorldId(worldId)
+          && isValidCloudWorld(incoming(), userId, worldId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'mode', 'difficulty', 'multiplayer', 'timeOfDay',
+            'dayCount', 'player', 'blockDeltas', 'updatedAt'
+          ])
+          && hasValidParentUser(userId);
+
+        allow delete: if isValidId(userId)
+          && isValidWorldId(worldId)
+          && isOwner(userId)
+          && hasValidParentUser(userId);
+      }
+    }
+  }
+}

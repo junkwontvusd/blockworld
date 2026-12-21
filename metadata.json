@@ -1,0 +1,6 @@
+{
+  "name": "Block World",
+  "description": "Three.js voxel open-world sandbox with Creative, Survival, crafting, mobs, day/night cycle, local world saves, and real-time WebSocket multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

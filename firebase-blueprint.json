@@ -1,0 +1,143 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and synced Block World settings.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "description": "In-game player display name.",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "settings": {
+          "type": "object",
+          "description": "Synchronized game and audio preferences."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "playerName", "settings", "createdAt", "updatedAt"]
+    },
+    "CloudWorld": {
+      "title": "CloudWorld",
+      "description": "Saved Block World sandbox state stored under a user's cloud saves.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique world identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the world owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the world.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "seed": {
+          "type": "string",
+          "description": "World generation seed string.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "mode": {
+          "type": "string",
+          "description": "Game mode for the world.",
+          "enum": ["creative", "survival"]
+        },
+        "terrain": {
+          "type": "string",
+          "description": "Terrain generator preset.",
+          "enum": ["normal", "flat", "desert", "arctic", "antarctic", "mountain", "mixed"]
+        },
+        "difficulty": {
+          "type": "string",
+          "description": "World difficulty preset.",
+          "enum": ["peaceful", "easy", "normal", "hard"]
+        },
+        "multiplayer": {
+          "type": "boolean",
+          "description": "Whether multiplayer hosting was enabled for the world."
+        },
+        "timeOfDay": {
+          "type": "number",
+          "description": "Normalized time of day between 0 and 1."
+        },
+        "dayCount": {
+          "type": "integer",
+          "description": "Elapsed in-game day counter."
+        },
+        "player": {
+          "type": "object",
+          "description": "Saved player transform, stats, armor, and inventory slots."
+        },
+        "blockDeltas": {
+          "type": "array",
+          "description": "Bounded list of modified voxel coordinate deltas."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cloud save was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cloud save was updated."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "seed",
+        "mode",
+        "terrain",
+        "difficulty",
+        "multiplayer",
+        "timeOfDay",
+        "dayCount",
+        "player",
+        "blockDeltas",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and synced settings for an authenticated player."
+    },
+    "/users/{userId}/worlds/{worldId}": {
+      "schema": { "$ref": "#/entities/CloudWorld" },
+      "description": "Cloud-saved Block World snapshots owned by the parent user."
+    }
+  }
+}
